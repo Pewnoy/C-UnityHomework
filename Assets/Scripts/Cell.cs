@@ -48,4 +48,13 @@ public class Cell : MonoBehaviour,
     {
         _select.enabled = false;
     }
+    private void Awake()
+    {
+        if (_focus != null)
+            _focus.enabled = false;
+
+        if (_select != null)
+            _select.enabled = false;
+    }
 }
+

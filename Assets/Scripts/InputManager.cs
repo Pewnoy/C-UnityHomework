@@ -1,6 +1,8 @@
+
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
 
 public class InputManager : MonoBehaviour
 {
@@ -12,16 +14,19 @@ public class InputManager : MonoBehaviour
     private float _timer;
     private bool _isRestarting;
 
-    private void OnEnable()
+    private void Start()
     {
         _gameInstaller.Controls.Game.Restart.started += OnRestartStarted;
         _gameInstaller.Controls.Game.Restart.canceled += OnRestartCanceled;
     }
 
-    private void OnDisable()
+    private void OnDestroy()
     {
-        _gameInstaller.Controls.Game.Restart.started -= OnRestartStarted;
-        _gameInstaller.Controls.Game.Restart.canceled -= OnRestartCanceled;
+        if (_gameInstaller != null && _gameInstaller.Controls != null)
+        {
+            _gameInstaller.Controls.Game.Restart.started -= OnRestartStarted;
+            _gameInstaller.Controls.Game.Restart.canceled -= OnRestartCanceled;
+        }
     }
 
     private void Update()
@@ -38,8 +43,7 @@ public class InputManager : MonoBehaviour
         }
     }
 
-    private void OnRestartStarted(
-        UnityEngine.InputSystem.InputAction.CallbackContext context)
+    private void OnRestartStarted(InputAction.CallbackContext context)
     {
         _isRestarting = true;
         _timer = 0f;
@@ -47,8 +51,7 @@ public class InputManager : MonoBehaviour
         _restartBackground.SetActive(true);
     }
 
-    private void OnRestartCanceled(
-        UnityEngine.InputSystem.InputAction.CallbackContext context)
+    private void OnRestartCanceled(InputAction.CallbackContext context)
     {
         _isRestarting = false;
         _timer = 0f;

@@ -13,7 +13,15 @@ public class CellManager : MonoBehaviour
         _cells = FindObjectsOfType<Cell>();
         _units = FindObjectsOfType<Unit>();
 
-        // Привязываем юниты к начальным клеткам
+        InitializeUnits();
+        FindNeighbours();
+
+        foreach (Cell cell in _cells)
+            cell.OnPointerClickEvent += HandleCellClicked;
+    }
+
+    private void InitializeUnits()
+    {
         foreach (Unit unit in _units)
         {
             foreach (Cell cell in _cells)
@@ -21,9 +29,8 @@ public class CellManager : MonoBehaviour
                 Vector3 unitPosition = unit.transform.position;
                 Vector3 cellPosition = cell.transform.position;
 
-                if (Vector3.Distance(
-                    unitPosition,
-                    cellPosition + Vector3.up * 0.75f) < 0.1f)
+                if (Mathf.Abs(unitPosition.x - cellPosition.x) < 0.1f &&
+                    Mathf.Abs(unitPosition.z - cellPosition.z) < 0.1f)
                 {
                     unit.Cell = cell;
                     cell.Unit = unit;
@@ -31,65 +38,63 @@ public class CellManager : MonoBehaviour
                 }
             }
         }
-
-        // Подписываемся на завершение движения
-        foreach (Unit unit in _units)
-        {
-            unit.OnMoveEndCallback += () =>
-                Debug.Log($"Движение юнита {unit.name} завершено");
-        }
-
-        // Подписываемся на клики по клеткам
-        foreach (Cell cell in _cells)
-        {
-            cell.OnPointerClickEvent += HandleCellClicked;
-        }
-
-        FindNeighbours();
     }
 
     private void FindNeighbours()
     {
         foreach (Cell cell in _cells)
         {
-            SetNeighbour(cell, NeighbourType.Top, new Vector3(0, 0, 1));
-            SetNeighbour(cell, NeighbourType.Bottom, new Vector3(0, 0, -1));
-            SetNeighbour(cell, NeighbourType.Left, new Vector3(-1, 0, 0));
-            SetNeighbour(cell, NeighbourType.Right, new Vector3(1, 0, 0));
+            cell.Neighbours.Clear();
 
-            SetNeighbour(cell, NeighbourType.TopLeft, new Vector3(-1, 0, 1));
-            SetNeighbour(cell, NeighbourType.TopRight, new Vector3(1, 0, 1));
-            SetNeighbour(cell, NeighbourType.BottomLeft, new Vector3(-1, 0, -1));
-            SetNeighbour(cell, NeighbourType.BottomRight, new Vector3(1, 0, -1));
+            SetNeighbour(cell, NeighbourType.Top, Vector3.forward);
+            SetNeighbour(cell, NeighbourType.Bottom, Vector3.back);
+            SetNeighbour(cell, NeighbourType.Left, Vector3.left);
+            SetNeighbour(cell, NeighbourType.Right, Vector3.right);
+
+            SetNeighbour(cell, NeighbourType.TopLeft, Vector3.forward + Vector3.left);
+            SetNeighbour(cell, NeighbourType.TopRight, Vector3.forward + Vector3.right);
+            SetNeighbour(cell, NeighbourType.BottomLeft, Vector3.back + Vector3.left);
+            SetNeighbour(cell, NeighbourType.BottomRight, Vector3.back + Vector3.right);
         }
     }
 
-    private void SetNeighbour(Cell cell, NeighbourType type, Vector3 offset)
+    private void SetNeighbour(Cell cell, NeighbourType type, Vector3 direction)
     {
-        Vector3 targetPosition = cell.transform.position + offset;
+        Cell closestCell = null;
+        float closestDistance = float.MaxValue;
 
         foreach (Cell neighbour in _cells)
         {
             if (neighbour == cell)
                 continue;
 
-            if (Vector3.Distance(
-                neighbour.transform.position,
-                targetPosition) < 0.01f)
+            Vector3 difference = neighbour.transform.position - cell.transform.position;
+            difference.y = 0f;
+
+            if (difference.sqrMagnitude < 0.001f)
+                continue;
+
+            Vector3 normalizedDifference = difference.normalized;
+            Vector3 normalizedDirection = direction.normalized;
+
+            if (Vector3.Dot(normalizedDifference, normalizedDirection) < 0.99f)
+                continue;
+
+            float distance = difference.sqrMagnitude;
+
+            if (distance < closestDistance)
             {
-                cell.SetNeighbour(type, neighbour);
-                return;
+                closestDistance = distance;
+                closestCell = neighbour;
             }
         }
+
+        if (closestCell != null)
+            cell.SetNeighbour(type, closestCell);
     }
 
     private void HandleCellClicked(Cell cell)
     {
-        if (_units.Length > 0)
-        {
-            _units[0].Move(cell);
-        }
-
         OnCellClicked?.Invoke(cell);
     }
 
@@ -99,8 +104,6 @@ public class CellManager : MonoBehaviour
             return;
 
         foreach (Cell cell in _cells)
-        {
             cell.OnPointerClickEvent -= HandleCellClicked;
-        }
     }
 }

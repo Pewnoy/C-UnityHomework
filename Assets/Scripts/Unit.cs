@@ -1,4 +1,3 @@
-
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -8,14 +7,19 @@ public class Unit : MonoBehaviour,
     IPointerClickHandler,
     IPointerExitHandler
 {
+    [SerializeField] private Team _team;
+    [SerializeField] private float _moveSpeed = 5f;
+
     public Cell Cell { get; set; }
+    public Team Team => _team;
+    public bool IsKing { get; private set; }
 
     public event Action OnMoveEndCallback;
 
-    [SerializeField] private float _moveSpeed = 5f;
-
     private Cell _targetCell;
     private bool _isMoving;
+
+    public bool IsMoving => _isMoving;
 
     public void OnPointerEnter(PointerEventData eventData)
     {
@@ -45,15 +49,18 @@ public class Unit : MonoBehaviour,
             targetPosition,
             _moveSpeed * Time.deltaTime);
 
-        if (transform.position == targetPosition)
+        if (Vector3.Distance(transform.position, targetPosition) < 0.001f)
         {
+            transform.position = targetPosition;
             _isMoving = false;
 
             if (Cell != null)
                 Cell.Unit = null;
 
             Cell = _targetCell;
-            _targetCell.Unit = this;
+            Cell.Unit = this;
+
+            _targetCell = null;
 
             OnMoveEndCallback?.Invoke();
         }
@@ -61,10 +68,16 @@ public class Unit : MonoBehaviour,
 
     public void Move(Cell cell)
     {
-        if (cell == null)
+        if (cell == null || _isMoving)
             return;
 
         _targetCell = cell;
         _isMoving = true;
+    }
+
+    public void Promote()
+    {
+        IsKing = true;
+        transform.localScale *= 1.3f;
     }
 }
