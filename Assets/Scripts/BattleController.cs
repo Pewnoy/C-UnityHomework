@@ -1,16 +1,39 @@
+
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class BattleController : MonoBehaviour
 {
     [SerializeField] private CellManager _cellManager;
+    [SerializeField] private GameInstaller _gameInstaller;
 
     private Unit _selectedUnit;
+    private Cell _targetCell;
+
     private Team _currentTeam = Team.Player1;
     private Cell[] _cells;
 
     private void Start()
     {
         _cells = FindObjectsOfType<Cell>();
+
+        if (_gameInstaller != null && _gameInstaller.Controls != null)
+        {
+            _gameInstaller.Controls.Game.Cancel.performed += OnCancel;
+            _gameInstaller.Controls.Game.Confirm.performed += OnConfirm;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (_cellManager != null)
+            _cellManager.OnCellClicked -= HandleCellClicked;
+
+        if (_gameInstaller != null && _gameInstaller.Controls != null)
+        {
+            _gameInstaller.Controls.Game.Cancel.performed -= OnCancel;
+            _gameInstaller.Controls.Game.Confirm.performed -= OnConfirm;
+        }
     }
 
     private void OnEnable()
@@ -25,30 +48,55 @@ public class BattleController : MonoBehaviour
             _cellManager.OnCellClicked -= HandleCellClicked;
     }
 
+    private void OnCancel(InputAction.CallbackContext context)
+    {
+        if (_selectedUnit != null && !_selectedUnit.IsMoving)
+        {
+            _selectedUnit = null;
+            _targetCell = null;
+        }
+    }
+
+    private void OnConfirm(InputAction.CallbackContext context)
+    {
+        if (_selectedUnit == null || _targetCell == null)
+            return;
+
+        if (_selectedUnit.IsMoving)
+            return;
+
+        if (!CanMove(_selectedUnit, _targetCell))
+            return;
+
+        _selectedUnit.OnMoveEndCallback += OnMoveCompleted;
+        _selectedUnit.Move(_targetCell);
+
+        _targetCell = null;
+    }
+
     private void HandleCellClicked(Cell cell)
     {
+        if (_selectedUnit != null && _selectedUnit.IsMoving)
+            return;
+
         if (_selectedUnit == null)
         {
             SelectUnit(cell);
             return;
         }
 
-        if (_selectedUnit.IsMoving)
-            return;
-
         if (cell.Unit != null)
         {
             if (cell.Unit.Team == _currentTeam)
+            {
                 _selectedUnit = cell.Unit;
+                _targetCell = null;
+            }
 
             return;
         }
 
-        if (CanMove(_selectedUnit, cell))
-        {
-            _selectedUnit.OnMoveEndCallback += OnMoveCompleted;
-            _selectedUnit.Move(cell);
-        }
+        _targetCell = cell;
     }
 
     private void SelectUnit(Cell cell)
@@ -57,6 +105,7 @@ public class BattleController : MonoBehaviour
             return;
 
         _selectedUnit = cell.Unit;
+        _targetCell = null;
     }
 
     private bool CanMove(Unit unit, Cell target)
@@ -189,6 +238,7 @@ public class BattleController : MonoBehaviour
         }
 
         _selectedUnit = null;
+        _targetCell = null;
 
         _currentTeam = _currentTeam == Team.Player1
             ? Team.Player2
