@@ -1,3 +1,4 @@
+
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,6 +10,17 @@ public class Unit : MonoBehaviour,
 {
     [SerializeField] private Team _team;
     [SerializeField] private float _moveSpeed = 5f;
+    [SerializeField] private MeshRenderer _renderer;
+
+    [Header("Hover Colors")]
+    [SerializeField] private Color _player1HoverColor = Color.cyan;
+    [SerializeField] private Color _player2HoverColor = Color.red;
+
+    [Header("Selection")]
+    [SerializeField] private Color _selectedColor = new Color(1f, 0.75f, 0f);
+
+    [Header("King")]
+    [SerializeField] private Color _kingColor = new Color(1f, 0.85f, 0.1f);
 
     public Cell Cell { get; set; }
     public Team Team => _team;
@@ -18,12 +30,22 @@ public class Unit : MonoBehaviour,
 
     private Cell _targetCell;
     private bool _isMoving;
+    private bool _isHovered;
+    private bool _isSelected;
+    private Color _originalColor;
 
     public bool IsMoving => _isMoving;
 
+    private void Awake()
+    {
+        if (_renderer != null)
+            _originalColor = _renderer.material.color;
+    }
+
     public void OnPointerEnter(PointerEventData eventData)
     {
-        Cell?.OnPointerEnter(eventData);
+        _isHovered = true;
+        UpdateVisual();
     }
 
     public void OnPointerClick(PointerEventData eventData)
@@ -33,7 +55,31 @@ public class Unit : MonoBehaviour,
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        Cell?.OnPointerExit(eventData);
+        _isHovered = false;
+        UpdateVisual();
+    }
+
+    public void SetSelected(bool selected)
+    {
+        _isSelected = selected;
+        UpdateVisual();
+    }
+
+    private void UpdateVisual()
+    {
+        if (_renderer == null)
+            return;
+
+        if (_isSelected)
+            _renderer.material.color = _selectedColor;
+        else if (_isHovered)
+            _renderer.material.color = _team == Team.Player1
+                ? _player1HoverColor
+                : _player2HoverColor;
+        else if (IsKing)
+            _renderer.material.color = _kingColor;
+        else
+            _renderer.material.color = _originalColor;
     }
 
     private void Update()
@@ -79,5 +125,6 @@ public class Unit : MonoBehaviour,
     {
         IsKing = true;
         transform.localScale *= 1.3f;
+        UpdateVisual();
     }
 }

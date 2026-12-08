@@ -120,3 +120,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d50fa073fcdc3a41a105072a32ca76e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _team: 0
+  _moveSpeed: 5
+  _renderer: {fileID: 8708995383390763966}
+  _hoverColor: {r: 0.7830189, g: 0.39520293, b: 0.39520293, a: 1}

@@ -52,6 +52,11 @@ public class BattleController : MonoBehaviour
     {
         if (_selectedUnit != null && !_selectedUnit.IsMoving)
         {
+            _selectedUnit.SetSelected(false);
+
+            if (_targetCell != null)
+                _targetCell.ResetSelect();
+
             _selectedUnit = null;
             _targetCell = null;
         }
@@ -70,8 +75,6 @@ public class BattleController : MonoBehaviour
 
         _selectedUnit.OnMoveEndCallback += OnMoveCompleted;
         _selectedUnit.Move(_targetCell);
-
-        _targetCell = null;
     }
 
     private void HandleCellClicked(Cell cell)
@@ -89,14 +92,24 @@ public class BattleController : MonoBehaviour
         {
             if (cell.Unit.Team == _currentTeam)
             {
+                _selectedUnit.SetSelected(false);
+
+                if (_targetCell != null)
+                    _targetCell.ResetSelect();
+
                 _selectedUnit = cell.Unit;
+                _selectedUnit.SetSelected(true);
                 _targetCell = null;
             }
 
             return;
         }
 
+        if (_targetCell != null)
+            _targetCell.ResetSelect();
+
         _targetCell = cell;
+        _targetCell.SetTargetHighlight();
     }
 
     private void SelectUnit(Cell cell)
@@ -105,6 +118,7 @@ public class BattleController : MonoBehaviour
             return;
 
         _selectedUnit = cell.Unit;
+        _selectedUnit.SetSelected(true);
         _targetCell = null;
     }
 
@@ -236,6 +250,11 @@ public class BattleController : MonoBehaviour
             if (reachedEdge)
                 _selectedUnit.Promote();
         }
+
+        _selectedUnit.SetSelected(false);
+
+        if (_targetCell != null)
+            _targetCell.ResetSelect();
 
         _selectedUnit = null;
         _targetCell = null;

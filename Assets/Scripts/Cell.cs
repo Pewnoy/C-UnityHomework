@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,6 +11,7 @@ public class Cell : MonoBehaviour,
 {
     [SerializeField] private MeshRenderer _focus;
     [SerializeField] private MeshRenderer _select;
+    [SerializeField] private Color _targetColor = Color.green;
 
     public event Action<Cell> OnPointerClickEvent;
 
@@ -25,12 +27,14 @@ public class Cell : MonoBehaviour,
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        _focus.enabled = true;
+        if (_focus != null)
+            _focus.enabled = true;
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        _focus.enabled = false;
+        if (_focus != null)
+            _focus.enabled = false;
     }
 
     public void OnPointerClick(PointerEventData eventData)
@@ -40,14 +44,28 @@ public class Cell : MonoBehaviour,
 
     public void SetSelect(Material material)
     {
+        if (_select == null || material == null)
+            return;
+
         _select.material = material;
+        _select.enabled = true;
+    }
+
+    public void SetTargetHighlight()
+    {
+        if (_select == null)
+            return;
+
+        _select.material.color = _targetColor;
         _select.enabled = true;
     }
 
     public void ResetSelect()
     {
-        _select.enabled = false;
+        if (_select != null)
+            _select.enabled = false;
     }
+
     private void Awake()
     {
         if (_focus != null)
@@ -57,4 +75,3 @@ public class Cell : MonoBehaviour,
             _select.enabled = false;
     }
 }
-
