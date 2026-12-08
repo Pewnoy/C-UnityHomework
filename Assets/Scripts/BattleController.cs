@@ -1,4 +1,4 @@
-
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,29 +6,53 @@ public class BattleController : MonoBehaviour
 {
     [SerializeField] private CellManager _cellManager;
     [SerializeField] private GameInstaller _gameInstaller;
+    [SerializeField] private PlayerController _playerController;
+    [SerializeField] private Battlefield _battlefield;
+
+    [Header("Mandatory Capture")]
+    [SerializeField]
+    private Color _mandatoryCaptureColor =
+        new Color(0.6f, 0.2f, 1f);
 
     private Unit _selectedUnit;
+    private Unit _unitToCapture;
     private Cell _targetCell;
 
     private Team _currentTeam = Team.Player1;
     private Cell[] _cells;
 
+    private CaptureMoveFinder _captureMoveFinder;
+
+    private List<CaptureMove> _mandatoryCaptures =
+        new List<CaptureMove>();
+
+    private List<Cell> _highlightedCells =
+        new List<Cell>();
+
+    private List<Unit> _highlightedUnits =
+        new List<Unit>();
+
+    private bool _isCaptureSequence;
+
     private void Start()
     {
-        _cells = FindObjectsOfType<Cell>();
+        if (_battlefield != null)
+        {
+            _cells = _battlefield.Cells;
+            _captureMoveFinder = new CaptureMoveFinder(_cells);
+        }
 
         if (_gameInstaller != null && _gameInstaller.Controls != null)
         {
             _gameInstaller.Controls.Game.Cancel.performed += OnCancel;
             _gameInstaller.Controls.Game.Confirm.performed += OnConfirm;
         }
+
+        RefreshMandatoryCaptures();
     }
 
     private void OnDestroy()
     {
-        if (_cellManager != null)
-            _cellManager.OnCellClicked -= HandleCellClicked;
-
         if (_gameInstaller != null && _gameInstaller.Controls != null)
         {
             _gameInstaller.Controls.Game.Cancel.performed -= OnCancel;
@@ -50,40 +74,94 @@ public class BattleController : MonoBehaviour
 
     private void OnCancel(InputAction.CallbackContext context)
     {
-        if (_selectedUnit != null && !_selectedUnit.IsMoving)
-        {
-            _selectedUnit.SetSelected(false);
+        if (_isCaptureSequence)
+            return;
 
-            if (_targetCell != null)
-                _targetCell.ResetSelect();
+        if (_playerController != null &&
+            _playerController.IsProcessingMove)
+            return;
 
-            _selectedUnit = null;
-            _targetCell = null;
-        }
+        if (_selectedUnit == null || _selectedUnit.IsMoving)
+            return;
+
+        _selectedUnit.SetSelected(false);
+
+        if (_targetCell != null)
+            _targetCell.ResetSelect();
+
+        _selectedUnit = null;
+        _targetCell = null;
+        _unitToCapture = null;
+
+        RefreshMandatoryCaptures();
     }
 
     private void OnConfirm(InputAction.CallbackContext context)
     {
+        if (_playerController != null &&
+            _playerController.IsProcessingMove)
+            return;
+
         if (_selectedUnit == null || _targetCell == null)
             return;
 
         if (_selectedUnit.IsMoving)
             return;
 
-        if (!CanMove(_selectedUnit, _targetCell))
+        if (_mandatoryCaptures.Count > 0)
+        {
+            CaptureMove mandatoryMove =
+                FindMandatoryCapture(_selectedUnit, _targetCell);
+
+            if (mandatoryMove == null)
+                return;
+
+            _unitToCapture = mandatoryMove.Victim;
+        }
+        else if (!CanMove(_selectedUnit, _targetCell))
+        {
             return;
+        }
 
         _selectedUnit.OnMoveEndCallback += OnMoveCompleted;
-        _selectedUnit.Move(_targetCell);
+
+        if (_playerController != null)
+        {
+            _playerController.ExecuteCommand(
+                new MoveUnitCommand(_selectedUnit), _targetCell);
+
+            _playerController.BeginMove();
+        }
+        else
+        {
+            _selectedUnit.Move(_targetCell);
+        }
     }
 
     private void HandleCellClicked(Cell cell)
     {
+        if (cell == null)
+            return;
+
+        if (_playerController != null &&
+            _playerController.IsProcessingMove)
+            return;
+
         if (_selectedUnit != null && _selectedUnit.IsMoving)
             return;
 
+        if (_isCaptureSequence)
+        {
+            if (cell.Unit != null)
+                return;
+
+            SelectTargetCell(cell);
+            return;
+        }
+
         if (_selectedUnit == null)
         {
+            RefreshMandatoryCaptures();
             SelectUnit(cell);
             return;
         }
@@ -92,6 +170,10 @@ public class BattleController : MonoBehaviour
         {
             if (cell.Unit.Team == _currentTeam)
             {
+                if (_mandatoryCaptures.Count > 0 &&
+                    !HasMandatoryCapture(cell.Unit))
+                    return;
+
                 _selectedUnit.SetSelected(false);
 
                 if (_targetCell != null)
@@ -100,10 +182,22 @@ public class BattleController : MonoBehaviour
                 _selectedUnit = cell.Unit;
                 _selectedUnit.SetSelected(true);
                 _targetCell = null;
+                _unitToCapture = null;
+
+                HighlightCapturesForUnit(_selectedUnit);
             }
 
             return;
         }
+
+        SelectTargetCell(cell);
+    }
+
+    private void SelectTargetCell(Cell cell)
+    {
+        if (_mandatoryCaptures.Count > 0 &&
+            FindMandatoryCapture(_selectedUnit, cell) == null)
+            return;
 
         if (_targetCell != null)
             _targetCell.ResetSelect();
@@ -117,13 +211,120 @@ public class BattleController : MonoBehaviour
         if (cell.Unit == null || cell.Unit.Team != _currentTeam)
             return;
 
+        if (_mandatoryCaptures.Count > 0 &&
+            !HasMandatoryCapture(cell.Unit))
+            return;
+
         _selectedUnit = cell.Unit;
-        _selectedUnit.SetSelected(true);
+
+        if (_playerController != null)
+        {
+            _playerController.ExecuteCommand(
+                new SelectUnitCommand(_currentTeam), cell);
+        }
+        else
+        {
+            _selectedUnit.SetSelected(true);
+        }
+
         _targetCell = null;
+        _unitToCapture = null;
+
+        if (_mandatoryCaptures.Count > 0)
+            HighlightCapturesForUnit(_selectedUnit);
+    }
+
+    private void RefreshMandatoryCaptures()
+    {
+        ClearMandatoryHighlights();
+        _mandatoryCaptures.Clear();
+
+        if (_captureMoveFinder == null)
+            return;
+
+        _mandatoryCaptures =
+            _captureMoveFinder.FindCaptures(_currentTeam);
+
+        foreach (CaptureMove move in _mandatoryCaptures)
+        {
+            if (!_highlightedUnits.Contains(move.Attacker))
+            {
+                move.Attacker.SetMandatoryCaptureHighlight(
+                    _mandatoryCaptureColor);
+
+                _highlightedUnits.Add(move.Attacker);
+            }
+
+            if (!_highlightedCells.Contains(move.Target))
+            {
+                move.Target.SetTargetHighlight();
+                _highlightedCells.Add(move.Target);
+            }
+        }
+    }
+
+    private void HighlightCapturesForUnit(Unit unit)
+    {
+        ClearMandatoryHighlights();
+
+        foreach (CaptureMove move in _mandatoryCaptures)
+        {
+            if (move.Attacker != unit)
+                continue;
+
+            if (!_highlightedCells.Contains(move.Target))
+            {
+                move.Target.SetTargetHighlight();
+                _highlightedCells.Add(move.Target);
+            }
+        }
+    }
+
+    private void ClearMandatoryHighlights()
+    {
+        foreach (Cell cell in _highlightedCells)
+        {
+            if (cell != _targetCell)
+                cell.ResetSelect();
+        }
+
+        _highlightedCells.Clear();
+
+        foreach (Unit unit in _highlightedUnits)
+        {
+            if (unit != _selectedUnit)
+                unit.SetMandatoryCaptureHighlight(false);
+        }
+
+        _highlightedUnits.Clear();
+    }
+
+    private bool HasMandatoryCapture(Unit unit)
+    {
+        foreach (CaptureMove move in _mandatoryCaptures)
+        {
+            if (move.Attacker == unit)
+                return true;
+        }
+
+        return false;
+    }
+
+    private CaptureMove FindMandatoryCapture(Unit unit, Cell target)
+    {
+        foreach (CaptureMove move in _mandatoryCaptures)
+        {
+            if (move.Attacker == unit && move.Target == target)
+                return move;
+        }
+
+        return null;
     }
 
     private bool CanMove(Unit unit, Cell target)
     {
+        _unitToCapture = null;
+
         if (unit.Cell == null || target == null || target.Unit != null)
             return false;
 
@@ -163,10 +364,7 @@ public class BattleController : MonoBehaviour
         if (middleCell.Unit.Team == unit.Team)
             return false;
 
-        Unit enemy = middleCell.Unit;
-        enemy.Cell.Unit = null;
-        Destroy(enemy.gameObject);
-
+        _unitToCapture = middleCell.Unit;
         return true;
     }
 
@@ -209,12 +407,7 @@ public class BattleController : MonoBehaviour
             enemy = cell.Unit;
         }
 
-        if (enemy != null)
-        {
-            enemy.Cell.Unit = null;
-            Destroy(enemy.gameObject);
-        }
-
+        _unitToCapture = enemy;
         return true;
     }
 
@@ -229,9 +422,7 @@ public class BattleController : MonoBehaviour
 
             if (Mathf.Abs(cellPosition.x - position.x) < 0.05f &&
                 Mathf.Abs(cellPosition.z - position.z) < 0.05f)
-            {
                 return cell;
-            }
         }
 
         return null;
@@ -239,7 +430,21 @@ public class BattleController : MonoBehaviour
 
     private void OnMoveCompleted()
     {
+        if (_selectedUnit == null)
+            return;
+
         _selectedUnit.OnMoveEndCallback -= OnMoveCompleted;
+
+        bool captured = _unitToCapture != null;
+
+        if (captured)
+        {
+            if (_unitToCapture.Cell != null)
+                _unitToCapture.Cell.Unit = null;
+
+            Destroy(_unitToCapture.gameObject);
+            _unitToCapture = null;
+        }
 
         if (!_selectedUnit.IsKing)
         {
@@ -251,16 +456,42 @@ public class BattleController : MonoBehaviour
                 _selectedUnit.Promote();
         }
 
-        _selectedUnit.SetSelected(false);
-
         if (_targetCell != null)
             _targetCell.ResetSelect();
 
-        _selectedUnit = null;
         _targetCell = null;
+
+        if (captured && _captureMoveFinder != null)
+        {
+            List<CaptureMove> continuation =
+                _captureMoveFinder.FindCapturesForUnit(_selectedUnit);
+
+            if (continuation.Count > 0)
+            {
+                _isCaptureSequence = true;
+                _mandatoryCaptures = continuation;
+
+                HighlightCapturesForUnit(_selectedUnit);
+
+                if (_playerController != null)
+                    _playerController.CompleteMove();
+
+                return;
+            }
+        }
+
+        _isCaptureSequence = false;
+
+        _selectedUnit.SetSelected(false);
+        _selectedUnit = null;
 
         _currentTeam = _currentTeam == Team.Player1
             ? Team.Player2
             : Team.Player1;
+
+        if (_playerController != null)
+            _playerController.CompleteMove();
+
+        RefreshMandatoryCaptures();
     }
 }

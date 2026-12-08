@@ -19,12 +19,18 @@ public class Unit : MonoBehaviour,
     [Header("Selection")]
     [SerializeField] private Color _selectedColor = new Color(1f, 0.75f, 0f);
 
+    [Header("Mandatory Capture")]
+    [SerializeField]
+    private Color _mandatoryCaptureColor =
+        new Color(0.6f, 0.2f, 1f);
+
     [Header("King")]
     [SerializeField] private Color _kingColor = new Color(1f, 0.85f, 0.1f);
 
     public Cell Cell { get; set; }
     public Team Team => _team;
     public bool IsKing { get; private set; }
+    public bool IsMoving => _isMoving;
 
     public event Action OnMoveEndCallback;
 
@@ -32,9 +38,8 @@ public class Unit : MonoBehaviour,
     private bool _isMoving;
     private bool _isHovered;
     private bool _isSelected;
+    private bool _isMandatoryCapture;
     private Color _originalColor;
-
-    public bool IsMoving => _isMoving;
 
     private void Awake()
     {
@@ -46,6 +51,9 @@ public class Unit : MonoBehaviour,
     {
         _isHovered = true;
         UpdateVisual();
+
+        if (Cell != null)
+            Cell.OnPointerEnter(eventData);
     }
 
     public void OnPointerClick(PointerEventData eventData)
@@ -57,11 +65,27 @@ public class Unit : MonoBehaviour,
     {
         _isHovered = false;
         UpdateVisual();
+
+        if (Cell != null)
+            Cell.OnPointerExit(eventData);
     }
 
     public void SetSelected(bool selected)
     {
         _isSelected = selected;
+        UpdateVisual();
+    }
+
+    public void SetMandatoryCaptureHighlight(bool highlighted)
+    {
+        _isMandatoryCapture = highlighted;
+        UpdateVisual();
+    }
+
+    public void SetMandatoryCaptureHighlight(Color color)
+    {
+        _mandatoryCaptureColor = color;
+        _isMandatoryCapture = true;
         UpdateVisual();
     }
 
@@ -72,6 +96,8 @@ public class Unit : MonoBehaviour,
 
         if (_isSelected)
             _renderer.material.color = _selectedColor;
+        else if (_isMandatoryCapture)
+            _renderer.material.color = _mandatoryCaptureColor;
         else if (_isHovered)
             _renderer.material.color = _team == Team.Player1
                 ? _player1HoverColor

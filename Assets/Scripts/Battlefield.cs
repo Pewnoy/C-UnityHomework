@@ -1,12 +1,15 @@
+
 using UnityEngine;
 
 public class Battlefield : MonoBehaviour
 {
     private Cell[] _cells;
 
+    public Cell[] Cells => _cells;
+
     private void Awake()
     {
-        _cells = FindObjectsOfType<Cell>();
+        _cells = GetComponentsInChildren<Cell>();
         FindNeighbours();
     }
 
@@ -14,6 +17,8 @@ public class Battlefield : MonoBehaviour
     {
         foreach (Cell cell in _cells)
         {
+            cell.Neighbours.Clear();
+
             SetNeighbour(cell, NeighbourType.Top, Vector3.forward);
             SetNeighbour(cell, NeighbourType.Bottom, Vector3.back);
             SetNeighbour(cell, NeighbourType.Left, Vector3.left);
@@ -26,20 +31,38 @@ public class Battlefield : MonoBehaviour
         }
     }
 
-    private void SetNeighbour(Cell cell, NeighbourType type, Vector3 offset)
+    private void SetNeighbour(Cell cell, NeighbourType type, Vector3 direction)
     {
-        Vector3 targetPosition = cell.transform.position + offset;
+        Cell closestCell = null;
+        float closestDistance = float.MaxValue;
 
         foreach (Cell neighbour in _cells)
         {
             if (neighbour == cell)
                 continue;
 
-            if (Vector3.Distance(neighbour.transform.position, targetPosition) < 0.01f)
+            Vector3 difference = neighbour.transform.position - cell.transform.position;
+            difference.y = 0f;
+
+            if (difference.sqrMagnitude < 0.001f)
+                continue;
+
+            Vector3 normalizedDifference = difference.normalized;
+            Vector3 normalizedDirection = direction.normalized;
+
+            if (Vector3.Dot(normalizedDifference, normalizedDirection) < 0.99f)
+                continue;
+
+            float distance = difference.sqrMagnitude;
+
+            if (distance < closestDistance)
             {
-                cell.SetNeighbour(type, neighbour);
-                return;
+                closestDistance = distance;
+                closestCell = neighbour;
             }
         }
+
+        if (closestCell != null)
+            cell.SetNeighbour(type, closestCell);
     }
 }
