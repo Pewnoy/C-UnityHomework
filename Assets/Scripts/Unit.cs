@@ -1,4 +1,3 @@
-
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -41,10 +40,22 @@ public class Unit : MonoBehaviour,
     private bool _isMandatoryCapture;
     private Color _originalColor;
 
+    // Смещение фигуры относительно центра клетки по вертикали.
+    private float _cellHeightOffset;
+
     private void Awake()
     {
         if (_renderer != null)
             _originalColor = _renderer.material.color;
+    }
+
+    private void Start()
+    {
+        if (Cell != null)
+        {
+            _cellHeightOffset =
+                transform.position.y - Cell.transform.position.y;
+        }
     }
 
     public void OnPointerEnter(PointerEventData eventData)
@@ -108,13 +119,19 @@ public class Unit : MonoBehaviour,
             _renderer.material.color = _originalColor;
     }
 
+    private Vector3 GetCellPosition(Cell cell)
+    {
+        Vector3 position = cell.transform.position;
+        position.y += _cellHeightOffset;
+        return position;
+    }
+
     private void Update()
     {
         if (!_isMoving || _targetCell == null)
             return;
 
-        Vector3 targetPosition =
-            _targetCell.transform.position + Vector3.up * 0.75f;
+        Vector3 targetPosition = GetCellPosition(_targetCell);
 
         transform.position = Vector3.MoveTowards(
             transform.position,
@@ -143,12 +160,21 @@ public class Unit : MonoBehaviour,
         if (cell == null || _isMoving)
             return;
 
+        if (Cell != null)
+        {
+            _cellHeightOffset =
+                transform.position.y - Cell.transform.position.y;
+        }
+
         _targetCell = cell;
         _isMoving = true;
     }
 
     public void Promote()
     {
+        if (IsKing)
+            return;
+
         IsKing = true;
         transform.localScale *= 1.3f;
         UpdateVisual();

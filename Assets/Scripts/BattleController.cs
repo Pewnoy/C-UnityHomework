@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,11 +9,11 @@ public class BattleController : MonoBehaviour
     [SerializeField] private GameInstaller _gameInstaller;
     [SerializeField] private PlayerController _playerController;
     [SerializeField] private Battlefield _battlefield;
+    [SerializeField] private TurnPanelController _turnPanelController;
 
     [Header("Mandatory Capture")]
     [SerializeField]
-    private Color _mandatoryCaptureColor =
-        new Color(0.6f, 0.2f, 1f);
+    private Color _mandatoryCaptureColor = new Color(0.6f, 0.2f, 1f);
 
     private Unit _selectedUnit;
     private Unit _unitToCapture;
@@ -27,6 +28,9 @@ public class BattleController : MonoBehaviour
         new List<CaptureMove>();
 
     private List<Cell> _highlightedCells =
+        new List<Cell>();
+
+    private List<Cell> _moveHighlightedCells =
         new List<Cell>();
 
     private List<Unit> _highlightedUnits =
@@ -47,6 +51,9 @@ public class BattleController : MonoBehaviour
             _gameInstaller.Controls.Game.Cancel.performed += OnCancel;
             _gameInstaller.Controls.Game.Confirm.performed += OnConfirm;
         }
+
+        if (_turnPanelController != null)
+            _turnPanelController.UpdateTurn(_currentTeam);
 
         RefreshMandatoryCaptures();
     }
@@ -89,6 +96,8 @@ public class BattleController : MonoBehaviour
         if (_targetCell != null)
             _targetCell.ResetSelect();
 
+        ClearMoveHighlights();
+
         _selectedUnit = null;
         _targetCell = null;
         _unitToCapture = null;
@@ -122,6 +131,8 @@ public class BattleController : MonoBehaviour
         {
             return;
         }
+
+        ClearMoveHighlights();
 
         _selectedUnit.OnMoveEndCallback += OnMoveCompleted;
 
@@ -179,12 +190,14 @@ public class BattleController : MonoBehaviour
                 if (_targetCell != null)
                     _targetCell.ResetSelect();
 
+                ClearMoveHighlights();
+
                 _selectedUnit = cell.Unit;
                 _selectedUnit.SetSelected(true);
                 _targetCell = null;
                 _unitToCapture = null;
 
-                HighlightCapturesForUnit(_selectedUnit);
+                HighlightLegalMovesForUnit(_selectedUnit);
             }
 
             return;
@@ -193,11 +206,21 @@ public class BattleController : MonoBehaviour
         SelectTargetCell(cell);
     }
 
+
     private void SelectTargetCell(Cell cell)
     {
-        if (_mandatoryCaptures.Count > 0 &&
-            FindMandatoryCapture(_selectedUnit, cell) == null)
+        if (_selectedUnit == null || cell == null)
             return;
+
+        if (_mandatoryCaptures.Count > 0)
+        {
+            if (FindMandatoryCapture(_selectedUnit, cell) == null)
+                return;
+        }
+        else if (!CanMove(_selectedUnit, cell))
+        {
+            return;
+        }
 
         if (_targetCell != null)
             _targetCell.ResetSelect();
@@ -205,6 +228,7 @@ public class BattleController : MonoBehaviour
         _targetCell = cell;
         _targetCell.SetTargetHighlight();
     }
+
 
     private void SelectUnit(Cell cell)
     {
@@ -230,12 +254,51 @@ public class BattleController : MonoBehaviour
         _targetCell = null;
         _unitToCapture = null;
 
+        HighlightLegalMovesForUnit(_selectedUnit);
+    }
+
+    private void HighlightLegalMovesForUnit(Unit unit)
+    {
+        ClearMoveHighlights();
+
+        if (unit == null)
+            return;
+
         if (_mandatoryCaptures.Count > 0)
-            HighlightCapturesForUnit(_selectedUnit);
+        {
+            HighlightCapturesForUnit(unit);
+            return;
+        }
+
+        if (_cells == null)
+            return;
+
+        foreach (Cell cell in _cells)
+        {
+            if (CanMove(unit, cell))
+            {
+                cell.SetTargetHighlight();
+                _moveHighlightedCells.Add(cell);
+            }
+        }
+
+        _unitToCapture = null;
+    }
+
+    private void ClearMoveHighlights()
+    {
+        foreach (Cell cell in _moveHighlightedCells)
+        {
+            if (cell != null && cell != _targetCell)
+                cell.ResetSelect();
+        }
+
+        _moveHighlightedCells.Clear();
     }
 
     private void RefreshMandatoryCaptures()
     {
+        ClearMoveHighlights();
         ClearMandatoryHighlights();
         _mandatoryCaptures.Clear();
 
@@ -292,7 +355,7 @@ public class BattleController : MonoBehaviour
 
         foreach (Unit unit in _highlightedUnits)
         {
-            if (unit != _selectedUnit)
+            if (unit != null)
                 unit.SetMandatoryCaptureHighlight(false);
         }
 
@@ -446,6 +509,8 @@ public class BattleController : MonoBehaviour
             _unitToCapture = null;
         }
 
+        ClearMoveHighlights();
+
         if (!_selectedUnit.IsKing)
         {
             bool reachedEdge = _currentTeam == Team.Player1
@@ -488,6 +553,9 @@ public class BattleController : MonoBehaviour
         _currentTeam = _currentTeam == Team.Player1
             ? Team.Player2
             : Team.Player1;
+
+        if (_turnPanelController != null)
+            _turnPanelController.UpdateTurn(_currentTeam);
 
         if (_playerController != null)
             _playerController.CompleteMove();
